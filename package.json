@@ -1,0 +1,27 @@
+{
+  "name": "ujwal-rental",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:web": "npm run dev --workspace @ujwal/web",
+    "dev:api": "npm run start:dev --workspace @ujwal/api",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "admin:bootstrap": "npm run admin:bootstrap --workspace @ujwal/api",
+    "demo:seed": "npm run demo:seed --workspace @ujwal/api",
+    "prisma:generate": "npm run prisma:generate --workspace @ujwal/api",
+    "prisma:migrate": "npm run prisma:migrate --workspace @ujwal/api",
+    "prisma:studio": "npm run prisma:studio --workspace @ujwal/api",
+    "services:up": "docker compose up -d postgres redis minio",
+    "services:down": "docker compose down"
+  }
+}

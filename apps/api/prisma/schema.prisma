@@ -1,0 +1,956 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+  STAFF
+  DRIVER
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  RESERVED
+  ASSIGNED
+  PREPARING
+  OUT_FOR_DELIVERY
+  RENTED
+  RETURN_INSPECTION
+  UNAVAILABLE
+  UNDER_MAINTENANCE
+  INACTIVE
+}
+
+enum FuelType {
+  PETROL
+  DIESEL
+  ELECTRIC
+  HYBRID
+}
+
+enum Transmission {
+  MANUAL
+  AUTOMATIC
+}
+
+enum Currency {
+  NPR
+  USD
+}
+
+enum RentalServiceType {
+  SELF_DRIVE
+  CHAUFFEUR
+}
+
+enum InsurancePackageType {
+  BASIC_INCLUDED
+  OPTIONAL_PROTECTION
+}
+
+enum CustomerType {
+  NEPALI
+  FOREIGN
+}
+
+enum CustomerDocumentType {
+  CITIZENSHIP
+  NATIONAL_ID
+  PASSPORT
+  VISA
+  DRIVING_LICENSE
+  INTERNATIONAL_DRIVING_PERMIT
+}
+
+enum CustomerDocumentStatus {
+  UPLOAD_PENDING
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum InventoryHoldStatus {
+  ACTIVE
+  CONVERTED
+  RELEASED
+  EXPIRED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PREPARING
+  READY_FOR_PICKUP
+  OUT_FOR_DELIVERY
+  ACTIVE
+  RETURN_INSPECTION
+  COMPLETED
+  CANCELLATION_REQUESTED
+  CANCELLED
+  NO_SHOW_REVIEW
+  NO_SHOW
+  PAYMENT_FAILED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  STRIPE
+  ESEWA
+  OFFLINE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum CancellationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  MANUAL_REQUIRED
+}
+
+enum RefundReason {
+  CUSTOMER_CANCELLATION
+  COMPANY_CANCELLATION
+  NO_SHOW
+  BOOKING_CHANGE
+  SECURITY_DEPOSIT_RETURN
+}
+
+enum VehicleAssignmentStatus {
+  ACTIVE
+  RELEASED
+}
+
+enum AgreementStatus {
+  PENDING_SIGNATURE
+  SIGNED
+}
+
+enum InspectionType {
+  CHECKOUT
+  RETURN
+}
+
+enum LateChargeStatus {
+  PENDING
+  PAID
+  DEDUCTED_FROM_DEPOSIT
+  WAIVED
+}
+
+enum DepositStatus {
+  HELD
+  DEDUCTION_PROPOSED
+  REFUND_PENDING
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum DepositDeductionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DriverAvailability {
+  AVAILABLE
+  OFF_DUTY
+  ON_ASSIGNMENT
+}
+
+enum DriverAssignmentType {
+  DELIVERY
+  CHAUFFEUR
+  DELIVERY_AND_CHAUFFEUR
+}
+
+enum DriverAssignmentStatus {
+  ASSIGNED
+  EN_ROUTE
+  ARRIVED
+  WAITING
+  TRIP_ACTIVE
+  COMPLETED
+  CANCELLATION_REQUESTED
+  CANCELLED
+}
+
+enum NoShowRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+model User {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  email              String                   @unique
+  passwordHash       String
+  role               UserRole                 @default(CUSTOMER)
+  status             UserStatus               @default(PENDING_VERIFICATION)
+  emailVerifiedAt    DateTime?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  auditLogs          AuditLog[]
+  sessions           AuthSession[]
+  verificationTokens EmailVerificationToken[]
+  loginChallenges     AuthLoginChallenge[]
+  customerProfile    CustomerProfile?
+  customerDocuments  CustomerDocument[]        @relation("CustomerDocuments")
+  verifiedDocuments  CustomerDocument[]        @relation("VerifiedCustomerDocuments")
+  inventoryHolds     InventoryHold[]
+  bookings           Booking[]
+  cancellationRequests CancellationRequest[] @relation("CancellationRequestedBy")
+  cancellationReviews  CancellationRequest[] @relation("CancellationReviewedBy")
+  refundsProcessed     Refund[]              @relation("RefundProcessedBy")
+  vehicleAssignmentsMade VehicleAssignment[] @relation("VehicleAssignedBy")
+  inspectionsCompleted   VehicleInspection[] @relation("InspectionCompletedBy")
+  depositDeductionsProposed DepositDeduction[] @relation("DepositDeductionProposedBy")
+  depositDeductionsReviewed DepositDeduction[] @relation("DepositDeductionReviewedBy")
+  driverProfile              DriverProfile?
+  driverAssignments          DriverAssignment[] @relation("AssignedDriver")
+  driverAssignmentsMade      DriverAssignment[] @relation("DriverAssignedBy")
+  driverContactAttempts      DriverContactAttempt[]
+  noShowRequestsSubmitted    NoShowRequest[] @relation("NoShowSubmittedBy")
+  noShowRequestsReviewed     NoShowRequest[] @relation("NoShowReviewedBy")
+  notifications              NotificationOutbox[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model CustomerProfile {
+  id                    String       @id @default(uuid()) @db.Uuid
+  userId                String       @unique @db.Uuid
+  customerType          CustomerType
+  firstName             String
+  lastName              String
+  phone                 String
+  dateOfBirth           DateTime     @db.Date
+  nationality           String
+  address               String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  licenceFirstIssuedAt  DateTime?    @db.Date
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+  user                  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([customerType])
+  @@map("customer_profiles")
+}
+
+model CustomerDocument {
+  id           String                 @id @default(uuid()) @db.Uuid
+  userId       String                 @db.Uuid
+  documentType CustomerDocumentType
+  identifier   String?
+  issueDate    DateTime?              @db.Date
+  expiryDate   DateTime?              @db.Date
+  storageKey   String                 @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  status       CustomerDocumentStatus @default(UPLOAD_PENDING)
+  reviewNotes  String?
+  verifiedById String?                @db.Uuid
+  verifiedAt   DateTime?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  user         User                   @relation("CustomerDocuments", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedBy   User?                  @relation("VerifiedCustomerDocuments", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, documentType, status])
+  @@index([status, createdAt])
+  @@map("customer_documents")
+}
+
+model AuthSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("auth_sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("email_verification_tokens")
+}
+
+model AuthLoginChallenge {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  challengeHash  String    @unique
+  codeHash       String
+  attempts       Int       @default(0)
+  expiresAt      DateTime
+  usedAt         DateTime?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("auth_login_challenges")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model VehicleCategory {
+  id                String    @id @default(uuid()) @db.Uuid
+  name              String
+  slug              String    @unique
+  description       String?
+  passengerCapacity Int
+  luggageCapacity   Int       @default(0)
+  displayOrder      Int       @default(0)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  vehicles          Vehicle[]
+  rates             VehicleCategoryRate[]
+  deposits          VehicleCategoryDeposit[]
+  inventoryHolds    InventoryHold[]
+  bookings          Booking[]
+
+  @@index([isActive, displayOrder])
+  @@map("vehicle_categories")
+}
+
+model VehicleCategoryRate {
+  id          String            @id @default(uuid()) @db.Uuid
+  categoryId  String            @db.Uuid
+  serviceType RentalServiceType
+  currency    Currency
+  dailyRate   Decimal           @db.Decimal(12, 2)
+  weeklyRate  Decimal           @db.Decimal(12, 2)
+  monthlyRate Decimal           @db.Decimal(12, 2)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  category    VehicleCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, serviceType, currency])
+  @@index([serviceType, currency])
+  @@map("vehicle_category_rates")
+}
+
+model VehicleCategoryDeposit {
+  id         String          @id @default(uuid()) @db.Uuid
+  categoryId String          @db.Uuid
+  currency   Currency
+  amount     Decimal         @db.Decimal(12, 2)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  category   VehicleCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, currency])
+  @@index([currency])
+  @@map("vehicle_category_deposits")
+}
+
+model ChauffeurPricing {
+  id                 String   @id @default(uuid()) @db.Uuid
+  currency           Currency @unique
+  dailyRate          Decimal  @db.Decimal(12, 2)
+  weeklyRate         Decimal  @db.Decimal(12, 2)
+  monthlyRate        Decimal  @db.Decimal(12, 2)
+  overnightAllowance Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("chauffeur_pricing")
+}
+
+model TaxConfiguration {
+  id         String   @id @default(uuid()) @db.Uuid
+  code       String   @unique
+  name       String
+  percentage Decimal  @db.Decimal(5, 2)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("tax_configurations")
+}
+
+model DeliveryZone {
+  id                     String            @id @default(uuid()) @db.Uuid
+  name                   String
+  slug                   String            @unique
+  description            String?
+  coverage               String?
+  requiresManualApproval Boolean           @default(false)
+  displayOrder           Int               @default(0)
+  isActive               Boolean           @default(true)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+  fees                   DeliveryZoneFee[]
+  inventoryHolds         InventoryHold[]
+  bookings               Booking[]
+
+  @@index([isActive, displayOrder])
+  @@map("delivery_zones")
+}
+
+model DeliveryZoneFee {
+  id         String       @id @default(uuid()) @db.Uuid
+  zoneId     String       @db.Uuid
+  currency   Currency
+  amount     Decimal      @db.Decimal(12, 2)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  zone       DeliveryZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@unique([zoneId, currency])
+  @@index([currency])
+  @@map("delivery_zone_fees")
+}
+
+model InsurancePackage {
+  id              String               @id @default(uuid()) @db.Uuid
+  code            String               @unique
+  name            String
+  packageType     InsurancePackageType
+  description     String?
+  coverageSummary String?
+  exclusions      String?
+  displayOrder    Int                  @default(0)
+  isActive        Boolean              @default(true)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  rates           InsurancePackageRate[]
+  inventoryHolds  InventoryHold[]
+  bookings        Booking[]
+
+  @@index([isActive, displayOrder])
+  @@map("insurance_packages")
+}
+
+model InsurancePackageRate {
+  id          String           @id @default(uuid()) @db.Uuid
+  packageId   String           @db.Uuid
+  currency    Currency
+  dailyRate   Decimal          @db.Decimal(12, 2)
+  weeklyRate  Decimal          @db.Decimal(12, 2)
+  monthlyRate Decimal          @db.Decimal(12, 2)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  package     InsurancePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@unique([packageId, currency])
+  @@index([currency])
+  @@map("insurance_package_rates")
+}
+
+model Vehicle {
+  id                 String          @id @default(uuid()) @db.Uuid
+  categoryId         String          @db.Uuid
+  registrationNumber String          @unique
+  vin                String?         @unique
+  make               String
+  model              String
+  manufactureYear    Int
+  color              String
+  fuelType           FuelType
+  transmission       Transmission
+  seatCapacity       Int
+  luggageCapacity    Int             @default(0)
+  odometerKm         Decimal         @default(0) @db.Decimal(12, 1)
+  batteryCapacityKwh Decimal?        @db.Decimal(6, 2)
+  status             VehicleStatus   @default(AVAILABLE)
+  notes              String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  category           VehicleCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assignments        VehicleAssignment[]
+  inspections        VehicleInspection[]
+
+  @@index([categoryId, status])
+  @@index([status])
+  @@map("vehicles")
+}
+
+model InventoryHold {
+  id                   String              @id @default(uuid()) @db.Uuid
+  userId               String              @db.Uuid
+  categoryId           String              @db.Uuid
+  deliveryZoneId       String?             @db.Uuid
+  insurancePackageId   String?             @db.Uuid
+  serviceType          RentalServiceType
+  currency             Currency
+  pickupAt             DateTime
+  returnAt             DateTime
+  driverOvernightStays Int                 @default(0)
+  status               InventoryHoldStatus @default(ACTIVE)
+  rentalAmount         Decimal             @db.Decimal(12, 2)
+  driverAmount         Decimal             @default(0) @db.Decimal(12, 2)
+  overnightAmount      Decimal             @default(0) @db.Decimal(12, 2)
+  deliveryAmount       Decimal             @default(0) @db.Decimal(12, 2)
+  protectionAmount     Decimal             @default(0) @db.Decimal(12, 2)
+  taxableSubtotal      Decimal             @db.Decimal(12, 2)
+  taxAmount            Decimal             @default(0) @db.Decimal(12, 2)
+  securityDeposit      Decimal             @default(0) @db.Decimal(12, 2)
+  totalAmount          Decimal             @db.Decimal(12, 2)
+  pricingSnapshot      Json
+  expiresAt            DateTime
+  releasedAt           DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  user                 User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category             VehicleCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  deliveryZone         DeliveryZone?       @relation(fields: [deliveryZoneId], references: [id], onDelete: Restrict)
+  insurancePackage     InsurancePackage?   @relation(fields: [insurancePackageId], references: [id], onDelete: Restrict)
+  booking              Booking?
+
+  @@index([categoryId, status, pickupAt, returnAt, expiresAt])
+  @@index([userId, status, expiresAt])
+  @@index([expiresAt, status])
+  @@map("inventory_holds")
+}
+
+model Booking {
+  id                   String             @id @default(uuid()) @db.Uuid
+  reference            String             @unique
+  userId               String             @db.Uuid
+  holdId               String             @unique @db.Uuid
+  categoryId           String             @db.Uuid
+  deliveryZoneId       String?            @db.Uuid
+  insurancePackageId   String?            @db.Uuid
+  serviceType          RentalServiceType
+  currency             Currency
+  status               BookingStatus      @default(PENDING_PAYMENT)
+  pickupAt             DateTime
+  returnAt             DateTime
+  driverOvernightStays Int                @default(0)
+  rentalAmount         Decimal            @db.Decimal(12, 2)
+  driverAmount         Decimal            @default(0) @db.Decimal(12, 2)
+  overnightAmount      Decimal            @default(0) @db.Decimal(12, 2)
+  deliveryAmount       Decimal            @default(0) @db.Decimal(12, 2)
+  protectionAmount     Decimal            @default(0) @db.Decimal(12, 2)
+  taxableSubtotal      Decimal            @db.Decimal(12, 2)
+  taxAmount            Decimal            @default(0) @db.Decimal(12, 2)
+  securityDeposit      Decimal            @default(0) @db.Decimal(12, 2)
+  totalAmount          Decimal            @db.Decimal(12, 2)
+  pricingSnapshot      Json
+  paymentExpiresAt     DateTime
+  confirmedAt          DateTime?
+  cancelledAt          DateTime?
+  cancellationReason   String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  hold                 InventoryHold      @relation(fields: [holdId], references: [id], onDelete: Restrict)
+  category             VehicleCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  deliveryZone         DeliveryZone?      @relation(fields: [deliveryZoneId], references: [id], onDelete: Restrict)
+  insurancePackage     InsurancePackage?  @relation(fields: [insurancePackageId], references: [id], onDelete: Restrict)
+  payments             PaymentAttempt[]
+  cancellationRequests CancellationRequest[]
+  refunds              Refund[]
+  vehicleAssignments   VehicleAssignment[]
+  agreement            RentalAgreement?
+  inspections          VehicleInspection[]
+  lateCharges          LateCharge[]
+  depositAccount       DepositAccount?
+  driverAssignments    DriverAssignment[]
+  noShowRequests       NoShowRequest[]
+  notifications        NotificationOutbox[]
+
+  @@index([userId, createdAt])
+  @@index([categoryId, status, pickupAt, returnAt])
+  @@index([status, paymentExpiresAt])
+  @@map("bookings")
+}
+
+model PaymentAttempt {
+  id                String          @id @default(uuid()) @db.Uuid
+  bookingId         String          @db.Uuid
+  provider          PaymentProvider
+  status            PaymentStatus   @default(PENDING)
+  amount            Decimal         @db.Decimal(12, 2)
+  currency          Currency
+  providerReference String?         @unique
+  providerPaymentId String?
+  checkoutUrl       String?
+  providerPayload   Json?
+  failureReason     String?
+  paidAt            DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  booking           Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  refunds           Refund[]
+
+  @@index([bookingId, status])
+  @@index([provider, status, createdAt])
+  @@map("payment_attempts")
+}
+
+model CancellationPolicy {
+  id                       String   @id @default(uuid()) @db.Uuid
+  code                     String   @unique
+  fullRefundMinimumHours   Int      @default(168)
+  partialRefundMinimumHours Int     @default(48)
+  partialRefundPercentage  Decimal  @default(75) @db.Decimal(5, 2)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@map("cancellation_policies")
+}
+
+model CancellationRequest {
+  id                    String                    @id @default(uuid()) @db.Uuid
+  bookingId             String                    @db.Uuid
+  requestedById         String                    @db.Uuid
+  reviewedById          String?                   @db.Uuid
+  status                CancellationRequestStatus @default(PENDING)
+  reason                String
+  hoursBeforePickup     Decimal                   @db.Decimal(10, 2)
+  rentalRefundPercentage Decimal                  @db.Decimal(5, 2)
+  calculatedRefundAmount Decimal                  @db.Decimal(12, 2)
+  approvedRefundAmount  Decimal?                  @db.Decimal(12, 2)
+  reviewNotes           String?
+  reviewedAt            DateTime?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+  booking               Booking                   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  requestedBy           User                      @relation("CancellationRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy            User?                     @relation("CancellationReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  refund                 Refund?
+
+  @@index([bookingId, status])
+  @@index([status, createdAt])
+  @@map("cancellation_requests")
+}
+
+model Refund {
+  id                    String              @id @default(uuid()) @db.Uuid
+  bookingId             String              @db.Uuid
+  paymentAttemptId      String              @db.Uuid
+  cancellationRequestId String?             @unique @db.Uuid
+  processedById         String?             @db.Uuid
+  reason                RefundReason
+  status                RefundStatus        @default(PENDING)
+  amount                Decimal             @db.Decimal(12, 2)
+  currency              Currency
+  providerReference     String?
+  failureReason         String?
+  processedAt           DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  booking               Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  paymentAttempt        PaymentAttempt      @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  cancellationRequest   CancellationRequest? @relation(fields: [cancellationRequestId], references: [id], onDelete: SetNull)
+  processedBy           User?               @relation("RefundProcessedBy", fields: [processedById], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, status])
+  @@index([status, createdAt])
+  @@map("refunds")
+}
+
+model VehicleAssignment {
+  id           String                  @id @default(uuid()) @db.Uuid
+  bookingId    String                  @db.Uuid
+  vehicleId    String                  @db.Uuid
+  assignedById String                  @db.Uuid
+  status       VehicleAssignmentStatus @default(ACTIVE)
+  reason       String?
+  assignedAt   DateTime                @default(now())
+  releasedAt   DateTime?
+  booking      Booking                 @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vehicle      Vehicle                 @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  assignedBy   User                    @relation("VehicleAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, status])
+  @@index([vehicleId, status])
+  @@map("vehicle_assignments")
+}
+
+model RentalAgreement {
+  id                    String          @id @default(uuid()) @db.Uuid
+  bookingId             String          @unique @db.Uuid
+  status                AgreementStatus @default(PENDING_SIGNATURE)
+  termsVersion          String
+  termsSnapshot         String
+  customerSignatureName String?
+  signatureData         String?
+  signedAt              DateTime?
+  signedIpAddress       String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  booking               Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("rental_agreements")
+}
+
+model VehicleInspection {
+  id                    String         @id @default(uuid()) @db.Uuid
+  bookingId             String         @db.Uuid
+  vehicleId             String         @db.Uuid
+  completedById         String         @db.Uuid
+  inspectionType        InspectionType
+  odometerKm            Decimal        @db.Decimal(12, 1)
+  fuelPercentage        Int?
+  batteryPercentage     Int?
+  conditionNotes        String?
+  energyExceptionReason String?
+  evidence              Json
+  completedAt           DateTime       @default(now())
+  booking               Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vehicle               Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  completedBy           User           @relation("InspectionCompletedBy", fields: [completedById], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, inspectionType])
+  @@index([vehicleId, completedAt])
+  @@map("vehicle_inspections")
+}
+
+model LateCharge {
+  id             String           @id @default(uuid()) @db.Uuid
+  bookingId      String           @db.Uuid
+  status         LateChargeStatus @default(PENDING)
+  lateHours      Decimal          @db.Decimal(10, 2)
+  chargedDays    Int
+  amount         Decimal          @db.Decimal(12, 2)
+  currency       Currency
+  waivedReason   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  booking        Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, status])
+  @@map("late_charges")
+}
+
+model DepositAccount {
+  id             String        @id @default(uuid()) @db.Uuid
+  bookingId      String        @unique @db.Uuid
+  status         DepositStatus @default(HELD)
+  amount         Decimal       @db.Decimal(12, 2)
+  currency       Currency
+  refundedAmount Decimal       @default(0) @db.Decimal(12, 2)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  deductions     DepositDeduction[]
+
+  @@index([status, createdAt])
+  @@map("deposit_accounts")
+}
+
+model DepositDeduction {
+  id             String                 @id @default(uuid()) @db.Uuid
+  depositAccountId String               @db.Uuid
+  proposedById   String                 @db.Uuid
+  reviewedById   String?                @db.Uuid
+  status         DepositDeductionStatus @default(PENDING)
+  amount         Decimal                @db.Decimal(12, 2)
+  reason         String
+  evidence       Json?
+  reviewNotes    String?
+  reviewedAt     DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  depositAccount DepositAccount         @relation(fields: [depositAccountId], references: [id], onDelete: Cascade)
+  proposedBy     User                   @relation("DepositDeductionProposedBy", fields: [proposedById], references: [id], onDelete: Restrict)
+  reviewedBy     User?                  @relation("DepositDeductionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([depositAccountId, status])
+  @@index([status, createdAt])
+  @@map("deposit_deductions")
+}
+
+model DriverProfile {
+  id           String             @id @default(uuid()) @db.Uuid
+  userId       String             @unique @db.Uuid
+  phone        String?
+  licenceNumber String?
+  availability DriverAvailability @default(AVAILABLE)
+  lastSeenAt   DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([availability])
+  @@map("driver_profiles")
+}
+
+model DriverAssignment {
+  id             String                 @id @default(uuid()) @db.Uuid
+  bookingId      String                 @db.Uuid
+  driverId       String                 @db.Uuid
+  assignedById   String                 @db.Uuid
+  assignmentType DriverAssignmentType
+  status         DriverAssignmentStatus @default(ASSIGNED)
+  assignedAt     DateTime               @default(now())
+  enRouteAt      DateTime?
+  arrivedAt      DateTime?
+  waitStartedAt  DateTime?
+  tripStartedAt  DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  notes          String?
+  booking        Booking                @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  driver         User                   @relation("AssignedDriver", fields: [driverId], references: [id], onDelete: Restrict)
+  assignedBy     User                   @relation("DriverAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  locations      DriverLocation[]
+  contactAttempts DriverContactAttempt[]
+  noShowRequests NoShowRequest[]
+
+  @@index([bookingId, status])
+  @@index([driverId, status, assignedAt])
+  @@map("driver_assignments")
+}
+
+model DriverLocation {
+  id                 String           @id @default(uuid()) @db.Uuid
+  driverAssignmentId String           @db.Uuid
+  latitude           Decimal          @db.Decimal(9, 6)
+  longitude          Decimal          @db.Decimal(9, 6)
+  accuracyMetres     Decimal?         @db.Decimal(8, 2)
+  recordedAt         DateTime
+  receivedAt         DateTime         @default(now())
+  assignment         DriverAssignment @relation(fields: [driverAssignmentId], references: [id], onDelete: Cascade)
+
+  @@index([driverAssignmentId, recordedAt])
+  @@map("driver_locations")
+}
+
+model DriverContactAttempt {
+  id                 String           @id @default(uuid()) @db.Uuid
+  driverAssignmentId String           @db.Uuid
+  driverId           String           @db.Uuid
+  channel            String
+  outcome            String
+  notes              String?
+  attemptedAt        DateTime         @default(now())
+  assignment         DriverAssignment @relation(fields: [driverAssignmentId], references: [id], onDelete: Cascade)
+  driver             User             @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@index([driverAssignmentId, attemptedAt])
+  @@map("driver_contact_attempts")
+}
+
+model NoShowRequest {
+  id                 String              @id @default(uuid()) @db.Uuid
+  bookingId          String              @db.Uuid
+  driverAssignmentId String              @db.Uuid
+  submittedById      String              @db.Uuid
+  reviewedById       String?             @db.Uuid
+  status             NoShowRequestStatus @default(PENDING)
+  notes              String
+  evidence           Json?
+  waitStartedAt      DateTime
+  submittedAt        DateTime            @default(now())
+  reviewedAt         DateTime?
+  reviewNotes        String?
+  booking            Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  driverAssignment   DriverAssignment    @relation(fields: [driverAssignmentId], references: [id], onDelete: Cascade)
+  submittedBy        User                 @relation("NoShowSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy         User?                @relation("NoShowReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([bookingId, status])
+  @@index([status, submittedAt])
+  @@map("no_show_requests")
+}
+
+model NotificationOutbox {
+  id            String             @id @default(uuid()) @db.Uuid
+  userId        String?            @db.Uuid
+  bookingId     String?            @db.Uuid
+  recipient     String
+  template      String
+  subject       String
+  textBody      String
+  htmlBody      String?
+  payload       Json?
+  status        NotificationStatus @default(PENDING)
+  attempts      Int                @default(0)
+  scheduledAt   DateTime           @default(now())
+  sentAt        DateTime?
+  lastError     String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  user          User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  booking       Booking?           @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledAt])
+  @@index([bookingId, createdAt])
+  @@map("notification_outbox")
+}
+
+model PaymentWebhookEvent {
+  id              String          @id @default(uuid()) @db.Uuid
+  provider        PaymentProvider
+  externalEventId String
+  eventType       String
+  payloadHash     String
+  processedAt     DateTime?
+  createdAt       DateTime        @default(now())
+
+  @@unique([provider, externalEventId])
+  @@index([provider, createdAt])
+  @@map("payment_webhook_events")
+}
